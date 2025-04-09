@@ -3,25 +3,20 @@ params.outdir = 'results'
 
 
 if (!params.reference_genome){params.reference_genome = ""} 
-if (!params.reads){params.reads = ""} 
-if (!params.mate){params.mate = ""} 
-if (!params.metadata){params.metadata = ""} 
+if (!params.samplesheet){params.samplesheet = ""} 
 if (!params.probe_set){params.probe_set = ""} 
-if (!params.in_cyt_assist_img_archive){params.in_cyt_assist_img_archive = ""} 
+if (!params.metadata){params.metadata = ""} 
+// Stage empty file to be used as an optional input where required
+ch_empty_file_1 = file("$baseDir/.emptyfiles/NO_FILE_1", hidden:true)
 
 g_6_0_g_1 = file(params.reference_genome, type: 'any')
-if (params.reads){
-Channel
-	.fromFilePairs( params.reads,checkExists:true , size: params.mate == "single" ? 1 : params.mate == "pair" ? 2 : params.mate == "triple" ? 3 : params.mate == "quadruple" ? 4 : -1 ) 
-	.set{g_8_1_g_1}
-  } else {  
-	g_8_1_g_1 = Channel.empty()
- }
-
-Channel.value(params.mate).set{g_9_2_g_1}
-g_10_3_g_1 = file(params.metadata, type: 'any')
-g_16_4_g_1 = file(params.probe_set, type: 'any')
-g_17_5_g_1 = file(params.in_cyt_assist_img_archive, type: 'any')
+if (params.samplesheet){
+   Channel.fromPath(params.samplesheet, type: 'any').map{ file -> tuple(file.baseName, file) }.set{g_10_1_g_1}
+} else {
+	g_10_1_g_1 = Channel.empty()
+}
+g_16_2_g_1 = file(params.probe_set, type: 'any')
+g_20_1_g_2 = file(params.metadata, type: 'any')
 
 //* autofill
 if ($HOSTNAME == "default"){
@@ -36,75 +31,75 @@ process Space_Ranger_Count {
 
 input:
  path reference_genome
- tuple val(name), file(reads)
- val mate
- path metadata
+ tuple val(sample_id), file(fastq_1), file(fastq_2), file(target_cytassist_img), file(target_microscope_image)
  path probe_set
- path in_cyt_assist_img_archive
 
 output:
- tuple val(name), file("${name}.tar.gz")  ,emit:g_1_space_ranger_out_targz00_g_3 
+ tuple val(sample_id), file("${sample_id}.tar.gz")  ,emit:g_1_space_ranger_out_targz00_g_3 
+ path "microscope.brightfield_image.tif" ,optional:true  ,emit:g_1_tiff_file12_g_2 
 
+disk 1500.GB 
 container "quay.io/viascientific/spaceranger:3.1.2"
 
 
 script:
 
-sample_id = name
-nameAll = reads.toString()
-nameArray = nameAll.split(' ')
-if (mate == "pair"){
-    read1 = nameArray[0]
-    read2 = nameArray[1]
-    if (nameAll.contains('.gz')) {
-        runGzip = ''
-    } else {
-    	read1raw = read1
-        read2raw = read2
-        read1 = read1raw + ".gz"
-        read2 = read2raw + ".gz"
-        runGzip = "gzip -f ${read1raw} ${read2raw}"
-    }
-    mvReads = "mv " +read1 +" READS/"+ name + "_S1_L001_R1_001.fastq.gz && mv " +read2 +" READS/"+ name + "_S1_L001_R2_001.fastq.gz"  
+in_cyt_assist = target_cytassist_img.toString().replaceFirst(/\.gz$/, '')
+
+in_microscope_img = ""
+in_pregz_microscope_img = ""
+
+if (target_microscope_image && target_microscope_image.exists() && target_microscope_image.size() > 0) {
+	in_pregz_microscope_img = target_microscope_image.toString()
+    in_microscope_img = target_microscope_image.toString().replaceFirst(/\.gz$/, '')
 } else {
-    read1 = nameArray[0]
-    if (nameAll.contains('.gz')) {
-        runGzip = ''
-    } else {
-    	read1raw = read1
-        read1 = read1raw + ".gz"
-        runGzip = "gzip -f ${read1raw}"
-    }
-    mvReads = "mv " +read1 +" READS/"+ name + "_S1_L001_R1_001.fastq.gz"
+    println "No valid microscope image provided or the file is empty."
 }
+
+
+println "FASTQ 1: $fastq_1\nFASTQ 2: $fastq_2"
+println "CytAssist Image: $in_cyt_assist\nMicroscope image: $in_microscope_img"
+mvReads = "mv $fastq_1 $fastq_2 READS/"
 
 localmem = task.memory.toGiga().intValue()
 localcores = task.cpus - 2
 
 """
 echo "=======Prepare Reads======="
-# The following naming for FASTQ files is expected ${name}_S1_L00[Lane Number]_[Read Type]_001.fastq.gz
-$runGzip
+# The following naming for FASTQ files is expected {sample_id}_S1_L00[Lane Number]_[Read Type]_001.fastq.gz
+
 mkdir READS
 $mvReads
 
 ls -l READS
 
 echo "=======Variables======="
-echo "Reads: $reads"
 echo "Sample name: $sample_id"
 
-export usable_cores=\$(( \$(nproc) -2 ))
 echo "Spaceranger count requested cores: $localcores"
 echo "Spaceranger count requested memory: $localmem"
 
 echo "=======Extract Cytassist archive======="
-mkdir -p IMAGES
 
-unzip -j $in_cyt_assist_img_archive -d IMAGES || true
+if [[ "$target_cytassist_img" == *.gz ]]; then
+    echo "Gunzip CytAssist image"
+    gunzip -c "$target_cytassist_img" > "$in_cyt_assist"
+fi
 
-echo "=======Inferring correct Cytassist image======="
-export inferred_cyt_image=\$(find_slide.sh IMAGES ${metadata} ${name})
+echo "=======Microscope Image handling======="
+
+if [[ "$in_pregz_microscope_img" == *.gz ]]; then
+    echo "Gunzip Microscope image"
+    gunzip -c "$in_pregz_microscope_img" > "${in_microscope_img}"
+fi
+
+if [ -f "$in_microscope_img" ]; then
+	echo "Microscope image provided"
+    export microscope_cmd="--image ${in_microscope_img}"
+else
+	echo "No microscope image provided"
+    export microscope_cmd=""
+fi
 
 echo "=======Preparing reference======="
 echo "Reference: $reference_genome"
@@ -113,19 +108,23 @@ tar -C REF/ --strip-components=1 -xzf $reference_genome
 
 echo "=======Running Spaceranger======="
 spaceranger count \
-    --id="${name}" \
+    --id="${sample_id}" \
     --sample="$sample_id" \
 	--transcriptome="REF" \
 	--fastqs="READS" \
 	--probe-set="$probe_set" \
-	--cytaimage="\$inferred_cyt_image" \
+	--cytaimage="$in_cyt_assist" \
 	--localcores="$localcores"\
 	--localmem="$localmem" \
 	--disable-ui \
-	--create-bam=false
-	
+	--create-bam=false \$microscope_cmd
+
 echo "=======Processing Spaceranger outputs======="
-tar -zcf ${name}.tar.gz ${name}
+tar --no-same-owner -zcf ${sample_id}.tar.gz ${sample_id}
+
+if [ -f "$in_microscope_img" ]; then
+	mv "${in_microscope_img}" "microscope.brightfield_image.tif"
+fi
 """
 
 }
@@ -144,6 +143,8 @@ process bin2cell {
 publishDir params.outdir, mode: 'copy', saveAs: {filename -> if (filename =~ /${sample_name}.cell_qc_and_binning.html$/) "CellQC_and_binning/$filename"}
 input:
  tuple val(sample_name), path(space_ranger_out)
+ path metadata
+ path microscope_image
 
 output:
  path "${sample_name}.bin2cell.h5ad"  ,emit:g_2_h5ad00_g_13 
@@ -158,7 +159,7 @@ out_nb = sample_name + ".cell_qc_and_binning.ipynb"
 out_spaceranger_dir = "SPACE_RANGER_OUTPUT"
 sample_spaceranger_output = "${out_spaceranger_dir}/${sample_name}/outs"
 square_002_bin_path = "${sample_spaceranger_output}/binned_outputs/square_002um"
-source_image_path = "${sample_spaceranger_output}/spatial/cytassist_image.tiff"
+source_image_path = (microscope_image?.toString()?.trim()) ?: "${sample_spaceranger_output}/spatial/cytassist_image.tiff"
 
 organism = params.bin2cell.organism
 
@@ -188,12 +189,17 @@ papermill --prepare-only \
   -p min_genes "$min_genes" \
   -p top_variable_genes "$top_variable_genes" \
   -p microns_per_pixel "$microns_per_pixel" \
-  -p working_dir "\$(pwd)"
+  -p working_dir "\$(pwd)" \
+  -p metadata "${metadata}"
 
 echo "===LIST DIR BEFORE notebook generate html==="
 ls -r *
 
-jupyter nbconvert --to html --execute "$out_nb"
+jupyter nbconvert --to html \
+  --no-input \
+  --TagRemovePreprocessor.enabled=True \
+  --TagRemovePreprocessor.remove_cell_tags='["hide_input"]' \
+  --execute "$out_nb"
 
 echo "===LIST DIR AFTER notebook generate html==="
 ls -r *
@@ -304,12 +310,15 @@ python3 \$MERGE_SCRIPT --input ${in_h5ads.join(' ')} --output combined.h5ad
 workflow {
 
 
-Space_Ranger_Count(g_6_0_g_1,g_8_1_g_1,g_9_2_g_1,g_10_3_g_1,g_16_4_g_1,g_17_5_g_1)
+Space_Ranger_Count(g_6_0_g_1,g_10_1_g_1.map{i-> return i[1]}.splitCsv(header: true, sep: '\t').map { line -> tuple(line.sample_name, file(line.fastq_1), file(line.fastq_2), file(line.cyt_assist_image), line.microscope_image?.trim()?file(line.microscope_image):null )},g_16_2_g_1)
 g_1_space_ranger_out_targz00_g_3 = Space_Ranger_Count.out.g_1_space_ranger_out_targz00_g_3
 (g_1_space_ranger_out_targz00_g_2) = [g_1_space_ranger_out_targz00_g_3]
+g_1_tiff_file12_g_2 = Space_Ranger_Count.out.g_1_tiff_file12_g_2
+
+g_1_tiff_file12_g_2= g_1_tiff_file12_g_2.ifEmpty(ch_empty_file_1) 
 
 
-bin2cell(g_1_space_ranger_out_targz00_g_2)
+bin2cell(g_1_space_ranger_out_targz00_g_2,g_20_1_g_2,g_1_tiff_file12_g_2)
 g_2_h5ad00_g_13 = bin2cell.out.g_2_h5ad00_g_13
 g_2_outputHTML11 = bin2cell.out.g_2_outputHTML11
 
