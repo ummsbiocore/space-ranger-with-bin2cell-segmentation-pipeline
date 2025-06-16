@@ -6,8 +6,6 @@ if (!params.reference_genome){params.reference_genome = ""}
 if (!params.samplesheet){params.samplesheet = ""} 
 if (!params.probe_set){params.probe_set = ""} 
 if (!params.metadata){params.metadata = ""} 
-// Stage empty file to be used as an optional input where required
-ch_empty_file_1 = file("$baseDir/.emptyfiles/NO_FILE_1", hidden:true)
 
 g_6_0_g_1 = file(params.reference_genome, type: 'any')
 if (params.samplesheet){
@@ -140,38 +138,40 @@ if ($HOSTNAME == "default"){
 
 process bin2cell {
 
-publishDir params.outdir, mode: 'copy', saveAs: {filename -> if (filename =~ /${sample_name}.cell_qc_and_binning.html$/) "CellQC_and_binning/$filename"}
+publishDir params.outdir, mode: 'copy', saveAs: {filename -> if (filename =~ /${sample_name}_binned_qc_processed.h5ad$/) "output_h5ad/$filename"}
+publishDir params.outdir, mode: 'copy', saveAs: {filename -> if (filename =~ /${sample_name}.cell_binning_and_qc.html$/) "CellQC_and_binning/$filename"}
 input:
  tuple val(sample_name), path(space_ranger_out)
  path metadata
  path microscope_image
 
 output:
- path "${sample_name}.bin2cell.h5ad"  ,emit:g_2_h5ad00_g_13 
- path "${sample_name}.cell_qc_and_binning.html"  ,emit:g_2_outputHTML11 
+ tuple val(sample_name), file("${sample_name}_binned_qc_processed.h5ad")  ,emit:g_2_h5ad00 
+ path "${sample_name}.cell_binning_and_qc.html"  ,emit:g_2_outputHTML11 
 
-container "quay.io/sosazuwavia/bin2cell_voila:2.1"
+container "quay.io/viascientific/bin2cell_voila:2.1"
 
 script:
 
-out_nb = sample_name + ".cell_qc_and_binning.ipynb"
+out_nb = sample_name + ".cell_binning_and_qc.ipynb"
 
 out_spaceranger_dir = "SPACE_RANGER_OUTPUT"
 sample_spaceranger_output = "${out_spaceranger_dir}/${sample_name}/outs"
 square_002_bin_path = "${sample_spaceranger_output}/binned_outputs/square_002um"
-source_image_path = (microscope_image?.toString()?.trim()) ?: "${sample_spaceranger_output}/spatial/cytassist_image.tiff"
+source_image_path = microscope_image.toString().trim()
 
+// --Notebook Parameters--
 organism = params.bin2cell.organism
-
 microns_per_pixel = params.bin2cell.microns_per_pixel
 min_cells = params.bin2cell.min_cells
 min_genes = params.bin2cell.min_genes
-
+min_bins_per_cell = params.bin2cell.min_bins_per_cell
+n_pca = params.bin2cell.n_pca
 top_variable_genes = params.bin2cell.top_variable_genes
 
 
 """
-export CELL_BINNING_NOTEBOOK_PATH=\$(which cell_qc_and_binning.ipynb)
+export CELL_BINNING_NOTEBOOK_PATH=\$(which cell_binning_and_qc.ipynb)
 
 mkdir "$out_spaceranger_dir"
 tar -xzf "$space_ranger_out" -C "$out_spaceranger_dir"
@@ -187,6 +187,8 @@ papermill --prepare-only \
   -p square_002_bin_path "$square_002_bin_path" \
   -p min_cells "$min_cells" \
   -p min_genes "$min_genes" \
+  -p min_bins_per_cell "$min_bins_per_cell" \
+  -p n_pca "$n_pca" \
   -p top_variable_genes "$top_variable_genes" \
   -p microns_per_pixel "$microns_per_pixel" \
   -p working_dir "\$(pwd)" \
@@ -278,34 +280,6 @@ cp ${name}_outs/binned_outputs/square_008um/cloupe.cloupe ${name}_cloupe.cloupe
 
 }
 
-//* autofill
-if ($HOSTNAME == "default"){
-    $CPU  = 8
-    $MEMORY = 60
-}
-//* platform
-//* platform
-//* autofill
-
-process MergeH5ad {
-
-publishDir params.outdir, mode: 'copy', saveAs: {filename -> if (filename =~ /combined.h5ad$/) "merged_h5ad/$filename"}
-input:
- path in_h5ads
-
-output:
- path "combined.h5ad"  ,emit:g_13_h5ad00 
-
-container "quay.io/sosazuwavia/bin2cell_voila:2.1"
-
-script:
-"""
-export MERGE_SCRIPT=\$(which merge_h5ads.py)
-
-python3 \$MERGE_SCRIPT --input ${in_h5ads.join(' ')} --output combined.h5ad
-"""
-}
-
 
 workflow {
 
@@ -315,11 +289,9 @@ g_1_space_ranger_out_targz00_g_3 = Space_Ranger_Count.out.g_1_space_ranger_out_t
 (g_1_space_ranger_out_targz00_g_2) = [g_1_space_ranger_out_targz00_g_3]
 g_1_tiff_file12_g_2 = Space_Ranger_Count.out.g_1_tiff_file12_g_2
 
-g_1_tiff_file12_g_2= g_1_tiff_file12_g_2.ifEmpty(ch_empty_file_1) 
-
 
 bin2cell(g_1_space_ranger_out_targz00_g_2,g_20_1_g_2,g_1_tiff_file12_g_2)
-g_2_h5ad00_g_13 = bin2cell.out.g_2_h5ad00_g_13
+g_2_h5ad00 = bin2cell.out.g_2_h5ad00
 g_2_outputHTML11 = bin2cell.out.g_2_outputHTML11
 
 
@@ -333,10 +305,6 @@ g_3_h5_file55 = space_ranger_adapter.out.g_3_h5_file55
 g_3_h5_file66 = space_ranger_adapter.out.g_3_h5_file66
 g_3_h5_file77 = space_ranger_adapter.out.g_3_h5_file77
 g_3_outputDir88 = space_ranger_adapter.out.g_3_outputDir88
-
-
-MergeH5ad(g_2_h5ad00_g_13.collect())
-g_13_h5ad00 = MergeH5ad.out.g_13_h5ad00
 
 
 }
