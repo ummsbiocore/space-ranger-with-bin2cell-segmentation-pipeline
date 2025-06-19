@@ -146,7 +146,7 @@ input:
  path microscope_image
 
 output:
- path "${sample_name}_binned_qc_processed.h5ad"  ,emit:g_2_h5ad00 
+ path "${sample_name}_binned_qc_processed.h5ad"  ,emit:g_2_h5ad00_g_23 
  path "${sample_name}.cell_binning_and_qc.html"  ,emit:g_2_outputHTML11 
 
 container "quay.io/viascientific/bin2cell_voila:2.1"
@@ -281,6 +281,31 @@ cp ${name}_outs/binned_outputs/square_008um/cloupe.cloupe ${name}_cloupe.cloupe
 }
 
 
+process h5ad_to_seurat {
+
+publishDir params.outdir, mode: 'copy', saveAs: {filename -> if (filename =~ /.*.rds$/) "output_rds/$filename"}
+input:
+ path h5ad
+
+output:
+ path "*.rds"  ,emit:g_23_rdsFile00 
+
+container 'quay.io/mustafapir/schard:1.0.3'
+
+script:
+
+"""
+
+for i in "${h5ad}"; do
+	sample="\$(basename "\$i" '_binned_qc_processed.h5ad')"
+	Rscript -e "seurat_obj = schard::h5ad2seurat_spatial('\${i}'); \
+	saveRDS(seurat_obj, '\${sample}_binned_qc_processed.rds')"
+done
+
+"""
+}
+
+
 workflow {
 
 
@@ -291,7 +316,7 @@ g_1_tiff_file12_g_2 = Space_Ranger_Count.out.g_1_tiff_file12_g_2
 
 
 bin2cell(g_1_space_ranger_out_targz00_g_2,g_20_1_g_2,g_1_tiff_file12_g_2)
-g_2_h5ad00 = bin2cell.out.g_2_h5ad00
+g_2_h5ad00_g_23 = bin2cell.out.g_2_h5ad00_g_23
 g_2_outputHTML11 = bin2cell.out.g_2_outputHTML11
 
 
@@ -305,6 +330,10 @@ g_3_h5_file55 = space_ranger_adapter.out.g_3_h5_file55
 g_3_h5_file66 = space_ranger_adapter.out.g_3_h5_file66
 g_3_h5_file77 = space_ranger_adapter.out.g_3_h5_file77
 g_3_outputDir88 = space_ranger_adapter.out.g_3_outputDir88
+
+
+h5ad_to_seurat(g_2_h5ad00_g_23.collect())
+g_23_rdsFile00 = h5ad_to_seurat.out.g_23_rdsFile00
 
 
 }
