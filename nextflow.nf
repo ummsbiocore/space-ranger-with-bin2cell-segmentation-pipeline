@@ -146,7 +146,7 @@ input:
  path microscope_image
 
 output:
- tuple val(sample_name), file("${sample_name}_binned_qc_processed.h5ad")  ,emit:g_2_h5ad00 
+ path "${sample_name}_binned_qc_processed.h5ad"  ,emit:g_2_h5ad00 
  path "${sample_name}.cell_binning_and_qc.html"  ,emit:g_2_outputHTML11 
 
 container "quay.io/viascientific/bin2cell_voila:2.1"
