@@ -146,7 +146,7 @@ input:
  path microscope_image
 
 output:
- path "${sample_name}_binned_qc_processed.h5ad"  ,emit:g_2_h5ad00_g_23 
+ tuple val(sample_name), file("${sample_name}_binned_qc_processed.h5ad")  ,emit:g_2_h5ad00_g_22 
  path "${sample_name}.cell_binning_and_qc.html"  ,emit:g_2_outputHTML11 
 
 container "quay.io/viascientific/bin2cell_voila:2.1"
@@ -280,29 +280,78 @@ cp ${name}_outs/binned_outputs/square_008um/cloupe.cloupe ${name}_cloupe.cloupe
 
 }
 
+//* autofill
+if ($HOSTNAME == "default"){
+    $CPU  = 10
+    $MEMORY = 40
+}
+//* platform
+//* platform
+//* autofill
 
-process h5ad_to_seurat {
+process spatial_h5ad_to_seurat {
 
-publishDir params.outdir, mode: 'copy', saveAs: {filename -> if (filename =~ /.*.rds$/) "output_rds/$filename"}
+publishDir params.outdir, mode: 'copy', saveAs: {filename -> if (filename =~ /${sample_name}.rds$/) "outputParam/$filename"}
 input:
- path h5ad
+ tuple val(sample_name), file(h5ad)
 
 output:
- path "*.rds"  ,emit:g_23_rdsFile00 
+ path "${sample_name}.rds"  ,emit:g_22_rdsFile00_g_24 
 
 container 'quay.io/mustafapir/schard:1.0.3'
 
 script:
 
 """
-
-for i in "${h5ad}"; do
-	sample="\$(basename "\$i" '_binned_qc_processed.h5ad')"
-	Rscript -e "seurat_obj = schard::h5ad2seurat_spatial('\${i}'); \
-	saveRDS(seurat_obj, '\${sample}_binned_qc_processed.rds')"
-done
-
+Rscript -e "seurat_obj <- schard::h5ad2seurat_spatial('${h5ad}'); saveRDS(seurat_obj, '${sample_name}.rds')"
 """
+}
+
+//* autofill
+if ($HOSTNAME == "default"){
+    $CPU  = 1
+    $MEMORY = 50
+}
+//* platform
+//* platform
+//* autofill
+
+process Merge_Seurat_Objects {
+
+input:
+ path seurat_obj
+
+output:
+ path "merged_filtered_seurat.rds"  ,emit:g_24_rdsFile00 
+
+container "quay.io/viascientific/scrna_seurat:2.0"
+
+shell:
+
+'''
+#!/usr/bin/env Rscript
+
+library(Seurat)
+list_of_samples <- list.files(pattern = "*.rds")
+
+if (length(list_of_samples)==1) {
+	list_of_seurat=list()
+	obj = readRDS(list_of_samples[1])
+	list_of_seurat[[list_of_samples[1]]]=obj
+} else {
+list_of_seurat <- list()
+for(i in 1:length(list_of_samples)){
+  # print name
+  print(list_of_samples[i])
+  list_of_seurat[[i]] <- readRDS(list_of_samples[i])
+}
+
+}
+saveRDS(list_of_seurat, file="merged_filtered_seurat.rds")
+
+'''
+
+
 }
 
 
@@ -316,7 +365,7 @@ g_1_tiff_file12_g_2 = Space_Ranger_Count.out.g_1_tiff_file12_g_2
 
 
 bin2cell(g_1_space_ranger_out_targz00_g_2,g_20_1_g_2,g_1_tiff_file12_g_2)
-g_2_h5ad00_g_23 = bin2cell.out.g_2_h5ad00_g_23
+g_2_h5ad00_g_22 = bin2cell.out.g_2_h5ad00_g_22
 g_2_outputHTML11 = bin2cell.out.g_2_outputHTML11
 
 
@@ -332,8 +381,12 @@ g_3_h5_file77 = space_ranger_adapter.out.g_3_h5_file77
 g_3_outputDir88 = space_ranger_adapter.out.g_3_outputDir88
 
 
-h5ad_to_seurat(g_2_h5ad00_g_23.collect())
-g_23_rdsFile00 = h5ad_to_seurat.out.g_23_rdsFile00
+spatial_h5ad_to_seurat(g_2_h5ad00_g_22)
+g_22_rdsFile00_g_24 = spatial_h5ad_to_seurat.out.g_22_rdsFile00_g_24
+
+
+Merge_Seurat_Objects(g_22_rdsFile00_g_24.collect())
+g_24_rdsFile00 = Merge_Seurat_Objects.out.g_24_rdsFile00
 
 
 }
