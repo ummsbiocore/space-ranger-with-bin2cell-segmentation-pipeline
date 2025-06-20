@@ -5,7 +5,6 @@ params.outdir = 'results'
 if (!params.reference_genome){params.reference_genome = ""} 
 if (!params.samplesheet){params.samplesheet = ""} 
 if (!params.probe_set){params.probe_set = ""} 
-if (!params.metadata){params.metadata = ""} 
 
 g_6_0_g_1 = file(params.reference_genome, type: 'any')
 if (params.samplesheet){
@@ -14,7 +13,6 @@ if (params.samplesheet){
 	g_10_1_g_1 = Channel.empty()
 }
 g_16_2_g_1 = file(params.probe_set, type: 'any')
-g_20_1_g_2 = file(params.metadata, type: 'any')
 
 //* autofill
 if ($HOSTNAME == "default"){
@@ -34,7 +32,7 @@ input:
 
 output:
  tuple val(sample_id), file("${sample_id}.tar.gz")  ,emit:g_1_space_ranger_out_targz00_g_3 
- path "microscope.brightfield_image.tif" ,optional:true  ,emit:g_1_tiff_file12_g_2 
+ path "microscope.brightfield_image.tif" ,optional:true  ,emit:g_1_tiff_file11_g_2 
 
 disk 1500.GB 
 container "quay.io/viascientific/spaceranger:3.1.2"
@@ -138,11 +136,10 @@ if ($HOSTNAME == "default"){
 
 process bin2cell {
 
-publishDir params.outdir, mode: 'copy', saveAs: {filename -> if (filename =~ /${sample_name}_binned_qc_processed.h5ad$/) "output_h5ad/$filename"}
+publishDir params.outdir, mode: 'copy', saveAs: {filename -> if (filename =~ /${sample_name}_binned_qc_processed.h5ad$/) "H5AD_files/$filename"}
 publishDir params.outdir, mode: 'copy', saveAs: {filename -> if (filename =~ /${sample_name}.cell_binning_and_qc.html$/) "CellQC_and_binning/$filename"}
 input:
  tuple val(sample_name), path(space_ranger_out)
- path metadata
  path microscope_image
 
 output:
@@ -188,11 +185,10 @@ papermill --prepare-only \
   -p min_cells "$min_cells" \
   -p min_genes "$min_genes" \
   -p min_bins_per_cell "$min_bins_per_cell" \
+  -p microns_per_pixel "$microns_per_pixel" \
   -p n_pca "$n_pca" \
   -p top_variable_genes "$top_variable_genes" \
-  -p microns_per_pixel "$microns_per_pixel" \
-  -p working_dir "\$(pwd)" \
-  -p metadata "${metadata}"
+  -p working_dir "\$(pwd)"
 
 echo "===LIST DIR BEFORE notebook generate html==="
 ls -r *
@@ -200,7 +196,7 @@ ls -r *
 jupyter nbconvert --to html \
   --no-input \
   --TagRemovePreprocessor.enabled=True \
-  --TagRemovePreprocessor.remove_cell_tags='["hide_input"]' \
+  --TagRemovePreprocessor.remove_cell_tags='["hide_output"]' \
   --execute "$out_nb"
 
 echo "===LIST DIR AFTER notebook generate html==="
@@ -291,7 +287,7 @@ if ($HOSTNAME == "default"){
 
 process spatial_h5ad_to_seurat {
 
-publishDir params.outdir, mode: 'copy', saveAs: {filename -> if (filename =~ /${sample_name}.rds$/) "outputParam/$filename"}
+publishDir params.outdir, mode: 'copy', saveAs: {filename -> if (filename =~ /${sample_name}.rds$/) "RDS_files/$filename"}
 input:
  tuple val(sample_name), file(h5ad)
 
@@ -318,6 +314,7 @@ if ($HOSTNAME == "default"){
 
 process Merge_Seurat_Objects {
 
+publishDir params.outdir, mode: 'copy', saveAs: {filename -> if (filename =~ /merged_filtered_seurat.rds$/) "MergedSeurat/$filename"}
 input:
  path seurat_obj
 
@@ -361,10 +358,10 @@ workflow {
 Space_Ranger_Count(g_6_0_g_1,g_10_1_g_1.map{i-> return i[1]}.splitCsv(header: true, sep: '\t').map { line -> tuple(line.sample_name, file(line.fastq_1), file(line.fastq_2), file(line.cyt_assist_image), line.microscope_image?.trim()?file(line.microscope_image):null )},g_16_2_g_1)
 g_1_space_ranger_out_targz00_g_3 = Space_Ranger_Count.out.g_1_space_ranger_out_targz00_g_3
 (g_1_space_ranger_out_targz00_g_2) = [g_1_space_ranger_out_targz00_g_3]
-g_1_tiff_file12_g_2 = Space_Ranger_Count.out.g_1_tiff_file12_g_2
+g_1_tiff_file11_g_2 = Space_Ranger_Count.out.g_1_tiff_file11_g_2
 
 
-bin2cell(g_1_space_ranger_out_targz00_g_2,g_20_1_g_2,g_1_tiff_file12_g_2)
+bin2cell(g_1_space_ranger_out_targz00_g_2,g_1_tiff_file11_g_2)
 g_2_h5ad00_g_22 = bin2cell.out.g_2_h5ad00_g_22
 g_2_outputHTML11 = bin2cell.out.g_2_outputHTML11
 
