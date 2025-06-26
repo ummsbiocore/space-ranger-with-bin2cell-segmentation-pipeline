@@ -196,7 +196,7 @@ ls -r *
 jupyter nbconvert --to html \
   --no-input \
   --TagRemovePreprocessor.enabled=True \
-  --TagRemovePreprocessor.remove_cell_tags='["hide_output"]' \
+  --TagRemovePreprocessor.remove_cell_tags='["hide_input"]' \
   --execute "$out_nb"
 
 echo "===LIST DIR AFTER notebook generate html==="
