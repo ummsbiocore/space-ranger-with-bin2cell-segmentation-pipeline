@@ -34,7 +34,6 @@ output:
  tuple val(sample_id), file("${sample_id}.tar.gz")  ,emit:g_1_space_ranger_out_targz00_g_3 
  path "microscope.brightfield_image.tif" ,optional:true  ,emit:g_1_tiff_file11_g_2 
 
-disk 1500.GB 
 container "quay.io/viascientific/spaceranger:3.1.2"
 
 
@@ -118,8 +117,8 @@ spaceranger count \
 echo "=======Processing Spaceranger outputs======="
 tar --no-same-owner -zcf ${sample_id}.tar.gz ${sample_id}
 
-if [ -f "$in_microscope_img" ]; then
-	mv "${in_microscope_img}" "microscope.brightfield_image.tif"
+if [ -e "$in_microscope_img" ]; then
+	cp "${in_microscope_img}" "microscope.brightfield_image.tif"
 fi
 """
 
@@ -195,8 +194,6 @@ ls -r *
 
 jupyter nbconvert --to html \
   --no-input \
-  --TagRemovePreprocessor.enabled=True \
-  --TagRemovePreprocessor.remove_cell_tags='["hide_input"]' \
   --execute "$out_nb"
 
 echo "===LIST DIR AFTER notebook generate html==="
