@@ -27,7 +27,7 @@ process Space_Ranger_Count {
 
 input:
  path reference_genome
- tuple val(sample_id), file(fastq_1), file(fastq_2), file(target_cytassist_img), file(target_microscope_image)
+ tuple val(sample_id), file(sample_folder), file(target_cytassist_img), file(target_microscope_image)
  path probe_set
 
 output:
@@ -52,9 +52,7 @@ if (target_microscope_image && target_microscope_image.exists() && target_micros
 }
 
 
-println "FASTQ 1: $fastq_1\nFASTQ 2: $fastq_2"
 println "CytAssist Image: $in_cyt_assist\nMicroscope image: $in_microscope_img"
-mvReads = "mv $fastq_1 $fastq_2 READS/"
 
 localmem = task.memory.toGiga().intValue()
 localcores = task.cpus - 2
@@ -64,7 +62,7 @@ echo "=======Prepare Reads======="
 # The following naming for FASTQ files is expected {sample_id}_S1_L00[Lane Number]_[Read Type]_001.fastq.gz
 
 mkdir READS
-$mvReads
+mv ${sample_folder} READS
 
 ls -l READS
 
@@ -352,7 +350,7 @@ saveRDS(list_of_seurat, file="merged_filtered_seurat.rds")
 workflow {
 
 
-Space_Ranger_Count(g_6_0_g_1,g_10_1_g_1.map{i-> return i[1]}.splitCsv(header: true, sep: '\t').map { line -> tuple(line.sample_name, file(line.fastq_1), file(line.fastq_2), file(line.cyt_assist_image), line.microscope_image?.trim()?file(line.microscope_image):null )},g_16_2_g_1)
+Space_Ranger_Count(g_6_0_g_1,g_10_1_g_1.map{i-> return i[1]}.splitCsv(header: true, sep: '\t').map { line -> tuple(line.sample_id, file(line.sample_folder), file(line.cyt_assist_image), line.microscope_image?.trim()?file(line.microscope_image):null )},g_16_2_g_1)
 g_1_space_ranger_out_targz00_g_3 = Space_Ranger_Count.out.g_1_space_ranger_out_targz00_g_3
 (g_1_space_ranger_out_targz00_g_2) = [g_1_space_ranger_out_targz00_g_3]
 g_1_tiff_file11_g_2 = Space_Ranger_Count.out.g_1_tiff_file11_g_2
