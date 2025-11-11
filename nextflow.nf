@@ -162,6 +162,8 @@ min_genes = params.bin2cell.min_genes
 min_bins_per_cell = params.bin2cell.min_bins_per_cell
 n_pca = params.bin2cell.n_pca
 top_variable_genes = params.bin2cell.top_variable_genes
+window_size = params.bin2cell.window_size
+grid_bins = params.bin2cell.grid_bins
 
 
 """
@@ -185,7 +187,10 @@ papermill --prepare-only \
   -p microns_per_pixel "$microns_per_pixel" \
   -p n_pca "$n_pca" \
   -p top_variable_genes "$top_variable_genes" \
-  -p working_dir "\$(pwd)"
+  -p working_dir "\$(pwd)" \
+  -p grid_bins "$grid_bins" \
+  -p window_size "$window_size"
+
 
 echo "===LIST DIR BEFORE notebook generate html==="
 ls -r *
