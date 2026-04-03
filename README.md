@@ -1,0 +1,1 @@
+is a Nextflow pipeline that performs initial quality control and visualization of spatial transcriptomics data, segments spatial bins into cells using bin2cell, and generates informative plots of cell binning metrics. It outputs both .h5 and Seurat-compatible .rds files for streamlined downstream analysis.
