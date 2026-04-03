@@ -34,7 +34,7 @@ output:
  tuple val(sample_id), file("${sample_id}.tar.gz")  ,emit:g_1_space_ranger_out_targz00_g_3 
  path "microscope.brightfield_image.tif" ,optional:true  ,emit:g_1_tiff_file11_g_2 
 
-container "quay.io/viascientific/spaceranger:3.1.2"
+container "quay.io/ummsbiocore/spaceranger:3.1.2"
 
 
 script:
@@ -143,7 +143,7 @@ output:
  tuple val(sample_name), file("${sample_name}_binned_qc_processed.h5ad")  ,emit:g_2_h5ad00_g_22 
  path "${sample_name}.cell_binning_and_qc.html"  ,emit:g_2_outputHTML11 
 
-container "quay.io/viascientific/bin2cell_voila:2.1"
+container "quay.io/ummsbiocore/bin2cell_voila:2.1"
 
 script:
 
@@ -233,7 +233,7 @@ output:
  tuple val(name), file("${name}_raw_feature_bc_matrix.h5")  ,emit:g_3_h5_file77 
  path "${name}_outs"  ,emit:g_3_outputDir88 
 
-container "quay.io/viascientific/spaceranger:3.1.2"
+container "quay.io/ummsbiocore/spaceranger:3.1.2"
 
 script:
 
@@ -321,7 +321,7 @@ input:
 output:
  path "merged_filtered_seurat.rds"  ,emit:g_24_rdsFile00 
 
-container "quay.io/viascientific/scrna_seurat:2.0"
+container "quay.io/ummsbiocore/scrna_seurat:2.0"
 
 shell:
 
